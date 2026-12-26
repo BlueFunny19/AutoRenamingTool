@@ -14,6 +14,10 @@ import static org.objectweb.asm.Opcodes.V1_8;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -55,6 +59,24 @@ class EnhancedRemapperTest {
 
             assertEquals("example/Parent", info.getSuper());
             assertTrue(info.getMethod("accept", "(Lexample/Parent;)V").isPresent());
+        }
+    }
+
+    @Test
+    void looksUpMembersWithoutLockingTheSharedClassName() throws Exception {
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        try (ClassProvider provider = ClassProvider.builder().build()) {
+            EnhancedRemapper remapper = remapper(provider);
+            String owner = "example/Base";
+
+            // An independent remapper can own this monitor while waiting for our lookup.
+            synchronized (owner) {
+                Future<String> result = worker.submit(() ->
+                        remapper.mapMethodName(owner, "method_1", "(Lexample/Base;)V"));
+                assertEquals("accept", result.get(5, TimeUnit.SECONDS));
+            }
+        } finally {
+            worker.shutdownNow();
         }
     }
 

@@ -155,19 +155,20 @@ public class EnhancedRemapper extends Remapper {
     }
 
     private Optional<MClass> getClass(String cls) {
-        if (cls == null || cls.charAt(0) == '[') // Enums values() function invokes 'clone' on the array type.
-            return Optional.empty();             // I'm pretty sure that i'd require stupid hacky JVM to allow native array methods to be remapped.
-        Optional<MClass> ret = resolved.get(cls);
-        if (ret == null) {
-            synchronized(cls.intern()) {
-                ret = resolved.get(cls);
-                if (ret == null) {
-                    ret = computeClass(cls);
-                    resolved.put(cls, ret);
-                }
-            }
+        if (cls == null || cls.charAt(0) == '[') {
+            return Optional.empty();
         }
-        return ret;
+
+        Optional<MClass> cached = resolved.get(cls);
+        if (cached != null) {
+            return cached;
+        }
+
+        // Providers may remap headers in the opposite direction and recursively resolve parents.
+        // Keep those calls outside both the map's locks and any shared class-name monitor.
+        Optional<MClass> computed = computeClass(cls);
+        Optional<MClass> existing = resolved.putIfAbsent(cls, computed);
+        return existing != null ? existing : computed;
     }
 
     /** @return the provider used for hierarchy lookups in the source namespace */
