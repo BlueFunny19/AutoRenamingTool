@@ -20,6 +20,7 @@ import net.neoforged.art.api.ClassProvider.IFieldInfo;
 import net.neoforged.art.api.ClassProvider.IMethodInfo;
 import net.neoforged.srgutils.IMappingFile;
 import org.jetbrains.annotations.Nullable;
+import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -29,7 +30,11 @@ import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 
-class EnhancedRemapper extends Remapper {
+/**
+ * Resolves names through a class hierarchy. Subclasses can supply extra name lookups
+ * without reimplementing ART's handling of inherited members and lambda call sites.
+ */
+public class EnhancedRemapper extends Remapper {
     private final ClassProvider classProvider;
     private final IMappingFile map;
     private final Map<String, Optional<MClass>> resolved = new ConcurrentHashMap<>();
@@ -39,6 +44,34 @@ class EnhancedRemapper extends Remapper {
         this.classProvider = classProvider;
         this.map = map;
         this.log = log;
+    }
+
+    /**
+     * Creates a visitor for a single class, without collecting the optional
+     * decompiler parameter file. The visitor writes remapped bytecode to the supplied target.
+     *
+     * @param target the visitor in the destination namespace
+     * @return a fresh visitor for bytecode in the source namespace
+     */
+    public final ClassVisitor createClassRemapper(ClassVisitor target) {
+        return new EnhancedClassRemapper(target, this, null);
+    }
+
+    /**
+     * Looks up source methods that share one destination signature, including inherited methods.
+     * A non-injective mapping can produce multiple matches.
+     *
+     * @param owner the internal class name in the source namespace
+     * @param name the method name in the destination namespace
+     * @param descriptor the method descriptor in the destination namespace
+     * @return matching methods with their original names and descriptors
+     */
+    public final Stream<? extends IMethodInfo> findSourceMethods(String owner, String name, String descriptor) {
+        return stream(getClass(owner))
+            .flatMap(type -> type.getMethods().stream())
+            .flatMap(EnhancedRemapper::stream)
+            .filter(method -> method.getMapped().equals(name))
+            .filter(method -> mapMethodDesc(method.getDescriptor()).equals(descriptor));
     }
 
     @Override public String mapModuleName(final String name) { return name; } // TODO? None of the mapping formats support this.
@@ -137,7 +170,8 @@ class EnhancedRemapper extends Remapper {
         return ret;
     }
 
-    private ClassProvider getClassProvider() {
+    /** @return the provider used for hierarchy lookups in the source namespace */
+    protected final ClassProvider getClassProvider() {
         return this.classProvider;
     }
 
@@ -393,7 +427,7 @@ class EnhancedRemapper extends Remapper {
             }
         }
 
-        public class MMethod {
+        public class MMethod implements IMethodInfo {
             private final IMethodInfo imtd;
             private final IMappingFile.IMethod mmtd;
             private String mappedName;
@@ -403,7 +437,8 @@ class EnhancedRemapper extends Remapper {
             MMethod(IMethodInfo imtd, IMappingFile.IMethod mmtd) {
                 this.imtd = imtd;
                 this.mmtd = mmtd;
-                if (mmtd != null && !mmtd.getDescriptor().contains("()")) {
+                // Mapping-only classes have no access flags to locate the first parameter slot.
+                if (imtd != null && mmtd != null && !mmtd.getDescriptor().contains("()")) {
                     List<String> tmp = new ArrayList<>();
                     if ((imtd.getAccess() & ACC_STATIC) == 0)
                         tmp.add("this");

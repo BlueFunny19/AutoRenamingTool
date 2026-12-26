@@ -68,8 +68,7 @@ class ClassProviderImpl implements ClassProvider {
             return Optional.empty();
 
         try {
-            byte[] data = Util.toByteArray(Files.newInputStream(source));
-            return Optional.of(data);
+            return Optional.of(Files.readAllBytes(source));
         } catch (IOException e) {
             throw new RuntimeException("Could not get data to compute class info in file: " + source.toAbsolutePath(), e);
         }
@@ -100,14 +99,21 @@ class ClassProviderImpl implements ClassProvider {
         private Collection<MethodInfo> methodsView;
 
         ClassInfo(byte[] data) {
+            this(readHeader(data));
+        }
+
+        private static ClassNode readHeader(byte[] data) {
             ClassReader reader = new ClassReader(data);
             ClassNode node = new ClassNode();
             reader.accept(node, ClassReader.SKIP_CODE);
+            return node;
+        }
 
+        ClassInfo(ClassNode node) {
             this.name = node.name;
             this.access = new Access(node.access);
             this.superName = node.superName;
-            this.interfaces = node.interfaces.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(node.interfaces);
+            this.interfaces = Collections.unmodifiableList(new ArrayList<>(node.interfaces));
 
             if (!node.methods.isEmpty())
                 this.methods = Collections.unmodifiableMap(node.methods.stream().map(MethodInfo::new)

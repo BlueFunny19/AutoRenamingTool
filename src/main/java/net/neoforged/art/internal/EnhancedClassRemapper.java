@@ -37,8 +37,9 @@ class EnhancedClassRemapper extends ClassRemapper {
         if (methodVisitor == null)
             return null;
 
-        if ((access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0)
+        if (transformer != null && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
             renameAbstract(access, mname, mdescriptor);
+        }
 
         return new MethodRemapper(methodVisitor, remapper) {
             @Override

@@ -129,6 +129,17 @@ public interface ClassProvider extends Closeable {
      */
     public interface IClassInfo {
         /**
+         * Creates class information from a visited class header.
+         * Method bodies, debug information and frames are not required.
+         *
+         * @param node the class node after visiting all member declarations
+         * @return the names, access flags and member signatures in the node's namespace
+         */
+        static IClassInfo fromClassNode(ClassNode node) {
+            return ClassProviderBuilderImpl.fromClassNode(node);
+        }
+
+        /**
          * Returns the access flags of this class.
          *
          * @see ClassNode#access
