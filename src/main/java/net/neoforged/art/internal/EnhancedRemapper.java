@@ -5,6 +5,10 @@
 
 package net.neoforged.art.internal;
 
+import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
+import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
+import static org.objectweb.asm.Opcodes.ACC_STATIC;
+
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -14,11 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import net.neoforged.art.api.ClassProvider;
-import net.neoforged.art.api.ClassProvider.IClassInfo;
-import net.neoforged.art.api.ClassProvider.IFieldInfo;
-import net.neoforged.art.api.ClassProvider.IMethodInfo;
-import net.neoforged.srgutils.IMappingFile;
+
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Handle;
@@ -26,9 +26,11 @@ import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.commons.Remapper;
 
-import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
-import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
-import static org.objectweb.asm.Opcodes.ACC_STATIC;
+import net.neoforged.art.api.ClassProvider;
+import net.neoforged.art.api.ClassProvider.IClassInfo;
+import net.neoforged.art.api.ClassProvider.IFieldInfo;
+import net.neoforged.art.api.ClassProvider.IMethodInfo;
+import net.neoforged.srgutils.IMappingFile;
 
 /**
  * Resolves names through a class hierarchy. Subclasses can supply extra name lookups
@@ -50,7 +52,8 @@ public class EnhancedRemapper extends Remapper {
      * Creates a visitor for a single class, without collecting the optional
      * decompiler parameter file. The visitor writes remapped bytecode to the supplied target.
      *
-     * @param target the visitor in the destination namespace
+     * @param target
+     *            the visitor in the destination namespace
      * @return a fresh visitor for bytecode in the source namespace
      */
     public final ClassVisitor createClassRemapper(ClassVisitor target) {
@@ -61,28 +64,37 @@ public class EnhancedRemapper extends Remapper {
      * Looks up source methods that share one destination signature, including inherited methods.
      * A non-injective mapping can produce multiple matches.
      *
-     * @param owner the internal class name in the source namespace
-     * @param name the method name in the destination namespace
-     * @param descriptor the method descriptor in the destination namespace
+     * @param owner
+     *            the internal class name in the source namespace
+     * @param name
+     *            the method name in the destination namespace
+     * @param descriptor
+     *            the method descriptor in the destination namespace
      * @return matching methods with their original names and descriptors
      */
     public final Stream<? extends IMethodInfo> findSourceMethods(String owner, String name, String descriptor) {
         return stream(getClass(owner))
-            .flatMap(type -> type.getMethods().stream())
-            .flatMap(EnhancedRemapper::stream)
-            .filter(method -> method.getMapped().equals(name))
-            .filter(method -> mapMethodDesc(method.getDescriptor()).equals(descriptor));
+                .flatMap(type -> type.getMethods().stream())
+                .flatMap(EnhancedRemapper::stream)
+                .filter(method -> method.getMapped().equals(name))
+                .filter(method -> mapMethodDesc(method.getDescriptor()).equals(descriptor));
     }
 
-    @Override public String mapModuleName(final String name) { return name; } // TODO? None of the mapping formats support this.
-    @Override public String mapInvokeDynamicMethodName(final String name, final String descriptor) { return name; } // TODO: Lookup how the JVM resolves this and attempt to resolve it to get the owner?
+    @Override
+    public String mapModuleName(final String name) {
+        return name;
+    } // TODO? None of the mapping formats support this.
+    @Override
+    public String mapInvokeDynamicMethodName(final String name, final String descriptor) {
+        return name;
+    } // TODO: Lookup how the JVM resolves this and attempt to resolve it to get the owner?
 
     @Override
     public String mapMethodName(final String owner, final String name, final String descriptor) {
         return getClass(owner)
-            .flatMap(c -> c.getMethod(name, descriptor))
-            .map(MClass.MMethod::getMapped)
-            .orElse(name);
+                .flatMap(c -> c.getMethod(name, descriptor))
+                .map(MClass.MMethod::getMapped)
+                .orElse(name);
     }
 
     @Override // We'll treat this like fields for now, tho at the bytecode level I have no idea what this references
@@ -93,20 +105,22 @@ public class EnhancedRemapper extends Remapper {
     @Override
     public String mapFieldName(final String owner, final String name, final String descriptor) {
         return getClass(owner)
-            .flatMap(c -> c.getField(name, descriptor))
-            .map(MClass.MField::getMapped)
-            .orElse(name);
+                .flatMap(c -> c.getField(name, descriptor))
+                .map(MClass.MField::getMapped)
+                .orElse(name);
     }
 
     public Optional<String> mapJavadocMember(final String owner, final String name, final int paramCount) {
         return findMethod(owner, name, paramCount)
-                .map(method -> method.getMapped() + JavadoctorRemapper.getJavadocDesc(Type.getMethodType(mapMethodDesc(method.getDescriptor()))));
+                .map(method -> method.getMapped()
+                        + JavadoctorRemapper.getJavadocDesc(Type.getMethodType(mapMethodDesc(method.getDescriptor()))));
     }
 
     private Optional<MClass.MMethod> findMethod(final String owner, final String name, final int paramCount) {
         return stream(getClass(owner))
                 .flatMap(c -> c.getMethods().stream().flatMap(EnhancedRemapper::stream))
-                .filter(m -> m.getName().equals(name) && Type.getMethodType(m.getDescriptor()).getArgumentTypes().length == paramCount)
+                .filter(m -> m.getName().equals(name)
+                        && Type.getMethodType(m.getDescriptor()).getArgumentTypes().length == paramCount)
                 .findFirst();
     }
 
@@ -120,11 +134,12 @@ public class EnhancedRemapper extends Remapper {
         return getClass(name).map(MClass::getMapped).orElse(map.remapClass(name));
     }
 
-    public String mapParameterName(final String owner, final String methodName, final String methodDescriptor, final int index, final String paramName) {
+    public String mapParameterName(final String owner, final String methodName, final String methodDescriptor,
+            final int index, final String paramName) {
         return getClass(owner)
-            .flatMap(c -> c.getMethod(methodName, methodDescriptor))
-            .map(m -> m.mapParameter(index, paramName))
-            .orElse(paramName);
+                .flatMap(c -> c.getMethod(methodName, methodDescriptor))
+                .map(m -> m.mapParameter(index, paramName))
+                .orElse(paramName);
     }
 
     @Override
@@ -208,23 +223,29 @@ public class EnhancedRemapper extends Remapper {
 
             this.icls = icls;
             this.mcls = mcls;
-            this.mappedName = mcls == null ? EnhancedRemapper.this.getMap().remapClass(icls.getName()) : mcls.getMapped();
+            this.mappedName = mcls == null
+                    ? EnhancedRemapper.this.getMap().remapClass(icls.getName())
+                    : mcls.getMapped();
 
             if (icls != null) {
                 List<MClass> parents = new ArrayList<>();
                 EnhancedRemapper.this.getClass(icls.getSuper()).ifPresent(parents::add);
-                icls.getInterfaces().stream().map(EnhancedRemapper.this::getClass).forEach(o -> o.ifPresent(parents::add));
+                icls.getInterfaces().stream().map(EnhancedRemapper.this::getClass)
+                        .forEach(o -> o.ifPresent(parents::add));
                 this.parents = Collections.unmodifiableList(parents);
 
                 icls.getFields().stream().map(f -> new MField(f, mcls == null ? null : mcls.getField(f.getName())))
-                    .forEach(f -> fields.put(f.getKey(), Optional.of(f)));
+                        .forEach(f -> fields.put(f.getKey(), Optional.of(f)));
 
-                icls.getMethods().stream().map(m -> new MMethod(m, mcls == null ? null : mcls.getMethod(m.getName(), m.getDescriptor())))
-                    .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
+                icls.getMethods().stream()
+                        .map(m -> new MMethod(m, mcls == null ? null : mcls.getMethod(m.getName(), m.getDescriptor())))
+                        .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
             } else {
                 this.parents = Collections.emptyList();
-                mcls.getFields().stream().map(f -> new MField(null, f)).forEach(f -> fields.put(f.getKey(), Optional.of(f)));
-                mcls.getMethods().stream().map(m -> new MMethod(null, m)).forEach(m -> methods.put(m.getKey(), Optional.of(m)));
+                mcls.getFields().stream().map(f -> new MField(null, f))
+                        .forEach(f -> fields.put(f.getKey(), Optional.of(f)));
+                mcls.getMethods().stream().map(m -> new MMethod(null, m))
+                        .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
             }
 
             for (MClass parentCls : parents) {
@@ -235,7 +256,9 @@ public class EnhancedRemapper extends Remapper {
                     MField fld = fldOpt.get();
                     Optional<MField> existing = this.fields.get(fld.getKey());
                     if (existing == null || !existing.isPresent()) {
-                        /* There are some weird cases where a field will be referenced as if it were owned by the current class,
+                        /*
+                         * There are some weird cases where a field will be referenced as if it were owned by the
+                         * current class,
                          * but it needs a field from the parent. So lets follow the linking spec and pull
                          * down fields from parents.
                          *
@@ -243,7 +266,8 @@ public class EnhancedRemapper extends Remapper {
                          */
                         this.fields.put(fld.getKey(), fldOpt);
                     } else {
-                        /* Is there any case where we would ever override an existing field?
+                        /*
+                         * Is there any case where we would ever override an existing field?
                          * We don't inherit renames like we do with methods.
                          * This loop is just to populate the parent field lists so we can
                          * have a cache. Trading memory for faster lookups.
@@ -258,86 +282,90 @@ public class EnhancedRemapper extends Remapper {
                         continue;
 
                     MMethod mtd = mtdOpt.get();
-                    /* https://docs.oracle.com/javase/specs/jvms/se16/html/jvms-5.html#jvms-5.4.3.3
+                    /*
+                     * https://docs.oracle.com/javase/specs/jvms/se16/html/jvms-5.html#jvms-5.4.3.3
                      * According to the spec, it does not check access on super classes, but it checks
                      * on interfaces if it is not ACC_PRIVATE or ACC_STATIC.
                      *
                      * Here are some examples:
-                     *   class A {
-                     *     static void foo(){}
-                     *   }
-                     *   class B extends A {
-                     *     static void test(){
-                     *       foo();   // Compiles to invokestatic B.foo()Z resolved at runtime to A.foo()Z
-                     *       A.foo(); // Compiles to invokestatic A.foo()Z
-                     *   }
-                     *----------------------------------------------------
-                     *   interface A {
-                     *     static void foo(){}
-                     *   }
-                     *   class B extends A {
-                     *     static void test(){
-                     *       foo();   // Compiles error
-                     *       A.foo(); // Compiles to invokestatic A.foo()Z
-                     *   }
-                     *----------------------------------------------------
+                     * class A {
+                     * static void foo(){}
+                     * }
+                     * class B extends A {
+                     * static void test(){
+                     * foo(); // Compiles to invokestatic B.foo()Z resolved at runtime to A.foo()Z
+                     * A.foo(); // Compiles to invokestatic A.foo()Z
+                     * }
+                     * ----------------------------------------------------
+                     * interface A {
+                     * static void foo(){}
+                     * }
+                     * class B extends A {
+                     * static void test(){
+                     * foo(); // Compiles error
+                     * A.foo(); // Compiles to invokestatic A.foo()Z
+                     * }
+                     * ----------------------------------------------------
                      */
                     if (parentCls.isInterface() && !mtd.isInterfaceInheritable())
                         continue;
 
-
                     Optional<MMethod> existingOpt = this.methods.get(mtd.getKey());
                     if (existingOpt == null || !existingOpt.isPresent()) {
-                        /* If there is none existing, then we pull in what we have found from the parents.
+                        /*
+                         * If there is none existing, then we pull in what we have found from the parents.
                          * This intentionally uses the same object as the parents so that if we have weird edge
                          * cases, we can migrate the mapping transitively.
                          */
                         this.methods.put(mtd.getKey(), mtdOpt);
                     } else {
-                        /* If the method exists, lets check if there is a mapping entry in the parent.
+                        /*
+                         * If the method exists, lets check if there is a mapping entry in the parent.
                          * If there is, and our current one doesn't have a map entry directly, then
                          * propagate the mapping.
                          *
                          * This should allow weird interactions, such as a parent method satisfying a
                          * interface's method. And that interface's method having a mapping.
                          * ---------------------------------------------------
-                         *   This SHOULD work, because we would get A.foo() without mapping
-                         *   Then get B.foo() WITH mapping, and set the forced name to the mapping.
+                         * This SHOULD work, because we would get A.foo() without mapping
+                         * Then get B.foo() WITH mapping, and set the forced name to the mapping.
                          *
-                         *   class A {
-                         *     void foo(){}
-                         *   }
-                         *   interface B {
-                         *     void foo(){}
-                         *   }
-                         *   class C extends A implements B {}
-                         *   MD: B/foo()V B/bar()V
+                         * class A {
+                         * void foo(){}
+                         * }
+                         * interface B {
+                         * void foo(){}
+                         * }
+                         * class C extends A implements B {}
+                         * MD: B/foo()V B/bar()V
                          */
                         MMethod existing = existingOpt.get();
                         if (!existing.hasMapping() && !existing.getName().equals(mtd.getMapped())) {
                             if (!existing.getMapped().equals(mtd.getMapped()))
-                                log.accept("Conflicting propagated mapping for " + existing + " from " + mtd + ": " + existing.getMapped() + " -> " + mtd.getMapped());
+                                log.accept("Conflicting propagated mapping for " + existing + " from " + mtd + ": "
+                                        + existing.getMapped() + " -> " + mtd.getMapped());
                             existing.setMapped(mtd.getMapped());
                         }
                         /*
                          * Tho, there is one case I can think of that would be weird.
                          * I need to test.
                          * But something like this might break:
-                         *   class A {
-                         *     void foo(){}
-                         *   }
-                         *   interface B {
-                         *     void foo(){}
-                         *   }
-                         *   class C extends A implements B {}
-                         *   MD: A/foo()V A/bar()V
+                         * class A {
+                         * void foo(){}
+                         * }
+                         * interface B {
+                         * void foo(){}
+                         * }
+                         * class C extends A implements B {}
+                         * MD: A/foo()V A/bar()V
                          *
-                         *   I think this may break because we would most likely want to propagate
-                         *   the mapping to the interface.
+                         * I think this may break because we would most likely want to propagate
+                         * the mapping to the interface.
                          */
                         else if (!mtd.hasMapping() && !mtd.getName().equals(existing.getMapped())) {
                             if (!mtd.getMapped().equals(existing.getMapped()))
-                                log.accept("Conflicting propagated mapping for " + mtd + " from " + existing + ": " + mtd.getMapped() + " -> " + existing.getMapped());
+                                log.accept("Conflicting propagated mapping for " + mtd + " from " + existing + ": "
+                                        + mtd.getMapped() + " -> " + existing.getMapped());
                             mtd.setMapped(existing.getMapped());
                         }
                     }

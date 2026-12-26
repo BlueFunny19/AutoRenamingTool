@@ -5,13 +5,7 @@
 
 package net.neoforged.art.internal;
 
-import net.neoforged.art.api.ClassProvider;
-import org.jetbrains.annotations.Nullable;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.MethodNode;
+import static org.objectweb.asm.Opcodes.*;
 
 import java.io.IOException;
 import java.lang.reflect.Constructor;
@@ -26,7 +20,14 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static org.objectweb.asm.Opcodes.*;
+import org.jetbrains.annotations.Nullable;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import net.neoforged.art.api.ClassProvider;
 
 class ClassProviderImpl implements ClassProvider {
     /**
@@ -48,7 +49,8 @@ class ClassProviderImpl implements ClassProvider {
     @Nullable
     private final Map<String, Optional<? extends IClassInfo>> classCache;
 
-    ClassProviderImpl(List<FileSystem> fileSystems, Map<String, Path> sources, Map<String, Optional<? extends IClassInfo>> classInfos, boolean cacheAll) {
+    ClassProviderImpl(List<FileSystem> fileSystems, Map<String, Path> sources,
+            Map<String, Optional<? extends IClassInfo>> classInfos, boolean cacheAll) {
         this.fileSystems = Collections.unmodifiableList(fileSystems);
         this.sources = Collections.unmodifiableMap(sources);
         this.classInfos = Collections.unmodifiableMap(classInfos);
@@ -57,7 +59,9 @@ class ClassProviderImpl implements ClassProvider {
 
     @Override
     public Optional<? extends IClassInfo> getClass(String name) {
-        return this.classCache != null ? this.classCache.computeIfAbsent(name, this::computeClassInfo) : computeClassInfo(name);
+        return this.classCache != null
+                ? this.classCache.computeIfAbsent(name, this::computeClassInfo)
+                : computeClassInfo(name);
     }
 
     @Override
@@ -70,7 +74,8 @@ class ClassProviderImpl implements ClassProvider {
         try {
             return Optional.of(Files.readAllBytes(source));
         } catch (IOException e) {
-            throw new RuntimeException("Could not get data to compute class info in file: " + source.toAbsolutePath(), e);
+            throw new RuntimeException("Could not get data to compute class info in file: " + source.toAbsolutePath(),
+                    e);
         }
     }
 
@@ -117,14 +122,13 @@ class ClassProviderImpl implements ClassProvider {
 
             if (!node.methods.isEmpty())
                 this.methods = Collections.unmodifiableMap(node.methods.stream().map(MethodInfo::new)
-                    .collect(Collectors.toMap(m -> m.getName() + " " + m.getDescriptor(), Function.identity())));
+                        .collect(Collectors.toMap(m -> m.getName() + " " + m.getDescriptor(), Function.identity())));
             else
                 this.methods = null;
 
-
             if (!node.fields.isEmpty())
                 this.fields = Collections.unmodifiableMap(node.fields.stream().map(FieldInfo::new)
-                    .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
+                        .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
             else
                 this.fields = null;
         }
@@ -133,19 +137,20 @@ class ClassProviderImpl implements ClassProvider {
             this.name = nameToBytecode(node);
             this.access = new Access(node.getModifiers());
             this.superName = nameToBytecode(node.getSuperclass());
-            this.interfaces = Arrays.stream(node.getInterfaces()).map(ClassInfo::nameToBytecode).collect(Collectors.toList());
+            this.interfaces = Arrays.stream(node.getInterfaces()).map(ClassInfo::nameToBytecode)
+                    .collect(Collectors.toList());
 
             Map<String, MethodInfo> mtds = Stream.concat(
-                Arrays.stream(node.getConstructors()).map(MethodInfo::new),
-                Arrays.stream(node.getDeclaredMethods()).map(MethodInfo::new)
-            ).collect(Collectors.toMap(m -> m.getName() + " " + m.getDescriptor(), Function.identity()));
+                    Arrays.stream(node.getConstructors()).map(MethodInfo::new),
+                    Arrays.stream(node.getDeclaredMethods()).map(MethodInfo::new))
+                    .collect(Collectors.toMap(m -> m.getName() + " " + m.getDescriptor(), Function.identity()));
 
             this.methods = mtds.isEmpty() ? null : Collections.unmodifiableMap(mtds);
 
             Field[] flds = node.getDeclaredFields();
             if (flds.length > 0) {
                 this.fields = Collections.unmodifiableMap(Arrays.asList(flds).stream().map(FieldInfo::new)
-                    .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
+                        .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
             } else
                 this.fields = null;
         }
@@ -182,7 +187,9 @@ class ClassProviderImpl implements ClassProvider {
         @Override
         public Collection<? extends IFieldInfo> getFields() {
             if (fieldsView == null)
-                fieldsView = fields == null ? Collections.emptyList() : Collections.unmodifiableCollection(fields.values());
+                fieldsView = fields == null
+                        ? Collections.emptyList()
+                        : Collections.unmodifiableCollection(fields.values());
             return fieldsView;
         }
 
@@ -194,7 +201,9 @@ class ClassProviderImpl implements ClassProvider {
         @Override
         public Collection<? extends IMethodInfo> getMethods() {
             if (methodsView == null)
-                methodsView = methods == null ? Collections.emptyList() : Collections.unmodifiableCollection(methods.values());
+                methodsView = methods == null
+                        ? Collections.emptyList()
+                        : Collections.unmodifiableCollection(methods.values());
             return methodsView;
         }
 
@@ -246,7 +255,8 @@ class ClassProviderImpl implements ClassProvider {
 
             @Override
             public String toString() {
-                return getAccessLevel().toString() + ' ' + ClassInfo.this.getName() + '/' + getName() + ' ' + getDescriptor();
+                return getAccessLevel().toString() + ' ' + ClassInfo.this.getName() + '/' + getName() + ' '
+                        + getDescriptor();
             }
         }
 

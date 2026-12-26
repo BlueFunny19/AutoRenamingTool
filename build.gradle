@@ -1,5 +1,6 @@
 plugins {
     id 'eclipse'
+    id 'com.diffplug.spotless' version '8.1.0'
     id 'signing'
     id 'java-library'
     id 'maven-publish'
@@ -66,6 +67,17 @@ dependencies {
     compileOnly 'org.jetbrains:annotations:24.0.1'
 }
 
+spotless {
+    ratchetFrom 'f2eaac925f6ff2649ca249667811b0e5bcb32e09'
+    java {
+        target 'src/**/*.java'
+        eclipse('4.35').configFile('codeformat/eclipse.xml')
+        importOrderFile('codeformat/art.importorder')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
 
 test {
     useJUnitPlatform()

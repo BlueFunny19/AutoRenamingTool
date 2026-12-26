@@ -5,20 +5,21 @@
 
 package net.neoforged.art.api;
 
-import net.neoforged.art.internal.ClassLoaderClassProvider;
-import net.neoforged.art.internal.ClassProviderBuilderImpl;
-import org.jetbrains.annotations.Nullable;
-import org.objectweb.asm.Type;
-import org.objectweb.asm.tree.ClassNode;
-import org.objectweb.asm.tree.FieldNode;
-import org.objectweb.asm.tree.MethodNode;
-
 import java.io.Closeable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Optional;
+
+import org.jetbrains.annotations.Nullable;
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.FieldNode;
+import org.objectweb.asm.tree.MethodNode;
+
+import net.neoforged.art.internal.ClassLoaderClassProvider;
+import net.neoforged.art.internal.ClassProviderBuilderImpl;
 
 /**
  * Provides basic information about classes including inheritance, fields, and methods.
@@ -43,7 +44,8 @@ public interface ClassProvider extends Closeable {
      * Each path will be walked for all class files and stored in order.
      * Like a class path, entries added earlier take precedence over later entries with the same name.
      *
-     * @param paths the paths to read from
+     * @param paths
+     *            the paths to read from
      * @see #builder()
      */
     static ClassProvider fromPaths(Path... paths) {
@@ -67,7 +69,8 @@ public interface ClassProvider extends Closeable {
      * Creates a class provider which reads class data from the provided classloader,
      * or the classloader of this class if null.
      *
-     * @param classLoader the classloader to read from, or {@code null} for the default JVM classpath
+     * @param classLoader
+     *            the classloader to read from, or {@code null} for the default JVM classpath
      */
     static ClassProvider fromClassLoader(@Nullable ClassLoader classLoader) {
         return new ClassLoaderClassProvider(classLoader);
@@ -77,11 +80,12 @@ public interface ClassProvider extends Closeable {
      * Queries the class information from this class path.
      * An empty optional will be returned if the class cannot be found.
      *
-     * @param cls the fully resolved classname, see {@link Type#getInternalName()}
+     * @param cls
+     *            the fully resolved classname, see {@link Type#getInternalName()}
      * @return the optional class information
      */
     Optional<? extends IClassInfo> getClass(String cls);
-    
+
     Optional<byte[]> getClassBytes(String cls);
 
     /**
@@ -93,7 +97,8 @@ public interface ClassProvider extends Closeable {
          * The implementation is free to accept or not accept paths of any kind.
          * Libraries are used when querying class information.
          *
-         * @param path the path object
+         * @param path
+         *            the path object
          * @return this builder
          */
         Builder addLibrary(Path path);
@@ -102,8 +107,10 @@ public interface ClassProvider extends Closeable {
          * Adds class bytes for a class to this builder.
          * This may be an optional operation depending on the implementation.
          *
-         * @param cls the fully resolved classname, see {@link Type#getInternalName()}
-         * @param data the class bytes
+         * @param cls
+         *            the fully resolved classname, see {@link Type#getInternalName()}
+         * @param data
+         *            the class bytes
          * @return this builder
          */
         Builder addClass(String cls, byte[] data);
@@ -132,7 +139,8 @@ public interface ClassProvider extends Closeable {
          * Creates class information from a visited class header.
          * Method bodies, debug information and frames are not required.
          *
-         * @param node the class node after visiting all member declarations
+         * @param node
+         *            the class node after visiting all member declarations
          * @return the names, access flags and member signatures in the node's namespace
          */
         static IClassInfo fromClassNode(ClassNode node) {
@@ -177,10 +185,11 @@ public interface ClassProvider extends Closeable {
         /**
          * Queries a field based on its field name.
          *
-         * @param name the field name
+         * @param name
+         *            the field name
          * @return the field, or an empty optional if it doesn't exist
          */
-        Optional<? extends IFieldInfo> getField(String name); //TODO: Desc?
+        Optional<? extends IFieldInfo> getField(String name); // TODO: Desc?
 
         /**
          * Returns all the methods declared in this class.
@@ -190,8 +199,10 @@ public interface ClassProvider extends Closeable {
         /**
          * Queries a method based on its method name and descriptor.
          *
-         * @param name the method name
-         * @param desc the method descriptor
+         * @param name
+         *            the method name
+         * @param desc
+         *            the method descriptor
          * @return the method, or an empty optional if it doesn't exist
          */
         Optional<? extends IMethodInfo> getMethod(String name, String desc);

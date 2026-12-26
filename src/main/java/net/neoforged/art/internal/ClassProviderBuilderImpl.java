@@ -18,8 +18,9 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
-import net.neoforged.art.api.ClassProvider;
 import org.objectweb.asm.tree.ClassNode;
+
+import net.neoforged.art.api.ClassProvider;
 
 public class ClassProviderBuilderImpl implements ClassProvider.Builder {
     private final List<FileSystem> fileSystems = new ArrayList<>();
@@ -27,7 +28,8 @@ public class ClassProviderBuilderImpl implements ClassProvider.Builder {
     private final Map<String, Optional<? extends ClassProvider.IClassInfo>> classInfos = new ConcurrentHashMap<>();
     private boolean cacheAll = false;
 
-    public ClassProviderBuilderImpl() {}
+    public ClassProviderBuilderImpl() {
+    }
 
     /** Converts a parsed header without writing and parsing the class a second time. */
     public static ClassProvider.IClassInfo fromClassNode(ClassNode node) {

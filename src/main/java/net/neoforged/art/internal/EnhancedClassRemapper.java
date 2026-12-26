@@ -7,6 +7,7 @@ package net.neoforged.art.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
@@ -26,14 +27,23 @@ class EnhancedClassRemapper extends ClassRemapper {
         this.transformer = transformer;
     }
 
-    private static final Handle META_FACTORY = new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "metafactory", "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;", false);
-    private static final Handle ALT_META_FACTORY = new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory", "altMetafactory", "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;", false);
+    private static final Handle META_FACTORY = new Handle(Opcodes.H_INVOKESTATIC, "java/lang/invoke/LambdaMetafactory",
+            "metafactory",
+            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodType;Ljava/lang/invoke/MethodHandle;Ljava/lang/invoke/MethodType;)Ljava/lang/invoke/CallSite;",
+            false);
+    private static final Handle ALT_META_FACTORY = new Handle(Opcodes.H_INVOKESTATIC,
+            "java/lang/invoke/LambdaMetafactory", "altMetafactory",
+            "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/invoke/MethodType;[Ljava/lang/Object;)Ljava/lang/invoke/CallSite;",
+            false);
 
     @Override
-    public MethodVisitor visitMethod(final int access, final String mname, final String mdescriptor, final String msignature, final String[] exceptions) {
-        //System.out.println("Method: " + className + '/' + mname + mdescriptor);
+    public MethodVisitor visitMethod(final int access, final String mname, final String mdescriptor,
+            final String msignature, final String[] exceptions) {
+        // System.out.println("Method: " + className + '/' + mname + mdescriptor);
         String remappedDescriptor = remapper.mapMethodDesc(mdescriptor);
-        MethodVisitor methodVisitor = cv.visitMethod(access, remapper.mapMethodName(className, mname, mdescriptor), remappedDescriptor, remapper.mapSignature(msignature, false), exceptions == null ? null : remapper.mapTypes(exceptions));
+        MethodVisitor methodVisitor = cv.visitMethod(access, remapper.mapMethodName(className, mname, mdescriptor),
+                remappedDescriptor, remapper.mapSignature(msignature, false),
+                exceptions == null ? null : remapper.mapTypes(exceptions));
         if (methodVisitor == null)
             return null;
 
@@ -43,29 +53,33 @@ class EnhancedClassRemapper extends ClassRemapper {
 
         return new MethodRemapper(methodVisitor, remapper) {
             @Override
-            public void visitLocalVariable(final String pname, final String pdescriptor, final String psignature, final Label start, final Label end, final int index) {
-                super.visitLocalVariable(EnhancedClassRemapper.this.remapper.mapParameterName(className, mname, mdescriptor, index, pname), pdescriptor, psignature, start, end, index);
+            public void visitLocalVariable(final String pname, final String pdescriptor, final String psignature,
+                    final Label start, final Label end, final int index) {
+                super.visitLocalVariable(EnhancedClassRemapper.this.remapper.mapParameterName(className, mname,
+                        mdescriptor, index, pname), pdescriptor, psignature, start, end, index);
             }
 
             @Override
-            public void visitInvokeDynamicInsn(final String name, final String descriptor, final Handle bootstrapMethodHandle, final Object... bootstrapMethodArguments) {
+            public void visitInvokeDynamicInsn(final String name, final String descriptor,
+                    final Handle bootstrapMethodHandle, final Object... bootstrapMethodArguments) {
                 if (META_FACTORY.equals(bootstrapMethodHandle) || ALT_META_FACTORY.equals(bootstrapMethodHandle)) {
                     String owner = Type.getReturnType(descriptor).getInternalName();
-                    String odesc = ((Type)bootstrapMethodArguments[0]).getDescriptor();
-                                   // First constant argument is "samMethodType - Signature and return type of method to be implemented by the function object."
-                                   // index 2 is the signature, but with generic types. Should we use that instead?
+                    String odesc = ((Type) bootstrapMethodArguments[0]).getDescriptor();
+                    // First constant argument is "samMethodType - Signature and return type of method to be implemented
+                    // by the function object."
+                    // index 2 is the signature, but with generic types. Should we use that instead?
 
                     // We can't call super, because that'd double map the name.
                     // So we do our own mapping.
                     Object[] remappedBootstrapMethodArguments = new Object[bootstrapMethodArguments.length];
                     for (int i = 0; i < bootstrapMethodArguments.length; ++i) {
-                      remappedBootstrapMethodArguments[i] = remapper.mapValue(bootstrapMethodArguments[i]);
+                        remappedBootstrapMethodArguments[i] = remapper.mapValue(bootstrapMethodArguments[i]);
                     }
                     mv.visitInvokeDynamicInsn(
-                        remapper.mapMethodName(owner, name, odesc), // We change this
-                        remapper.mapMethodDesc(descriptor),
-                        (Handle) remapper.mapValue(bootstrapMethodHandle),
-                        remappedBootstrapMethodArguments);
+                            remapper.mapMethodName(owner, name, odesc), // We change this
+                            remapper.mapMethodDesc(descriptor),
+                            (Handle) remapper.mapValue(bootstrapMethodHandle),
+                            remappedBootstrapMethodArguments);
                     return;
                 }
 
@@ -87,10 +101,9 @@ class EnhancedClassRemapper extends ClassRemapper {
         }
 
         transformer.storeNames(
-            remapper.mapType(className),
-            remapper.mapMethodName(className, name, descriptor),
-            remapper.mapMethodDesc(descriptor),
-            names
-        );
+                remapper.mapType(className),
+                remapper.mapMethodName(className, name, descriptor),
+                remapper.mapMethodDesc(descriptor),
+                names);
     }
 }

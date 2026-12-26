@@ -71,8 +71,8 @@ class EnhancedRemapperTest {
 
             // An independent remapper can own this monitor while waiting for our lookup.
             synchronized (owner) {
-                Future<String> result = worker.submit(() ->
-                        remapper.mapMethodName(owner, "method_1", "(Lexample/Base;)V"));
+                Future<String> result = worker
+                        .submit(() -> remapper.mapMethodName(owner, "method_1", "(Lexample/Base;)V"));
                 assertEquals("accept", result.get(5, TimeUnit.SECONDS));
             }
         } finally {
