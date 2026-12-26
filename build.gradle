@@ -11,20 +11,19 @@ plugins {
 group 'org.sinytra'
 
 gradleutils {
-    version {
-        branches {
-            suffixBranch()
-        }
-    }
     setupCentralPublishing()
     setupSigning(signAllPublications: true)
 }
 
-version = gradleutils.version
-println('Version: ' + version)
-
 java.toolchain.languageVersion = JavaLanguageVersion.of(8)
 compileJava.options.encoding = 'UTF-8'
+compileTestJava.options.encoding = 'UTF-8'
+javadoc.options.encoding = 'UTF-8'
+
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
 
 ext {
     TITLE = 'Auto Renaming Tool'
@@ -33,22 +32,17 @@ ext {
         attributes([
                 'Specification-Title'   : 'AutoRenamingTool',
                 'Specification-Vendor'  : 'Neo Forged',
-                'Specification-Version' : gradleutils.gitInfo.tag,
+                'Specification-Version' : '2.0',
                 'Implementation-Title'  : 'ART',
                 'Implementation-Version': project.version,
                 'Implementation-Vendor' : 'NeoForged'
         ] as LinkedHashMap, 'net/neoforged/art/')
     }
-    INITIAL_CHANGELOG_TAG = '1.0'
 }
 
 repositories {
     mavenCentral()
     maven { url = 'https://maven.neoforged.net/releases' }
-}
-
-test {
-    useJUnitPlatform()
 }
 
 license {
@@ -65,9 +59,9 @@ dependencies {
     implementation 'org.ow2.asm:asm-tree:9.9.1'
     implementation 'net.neoforged.javadoctor:gson-io:2.0.17'
 
-    testImplementation(platform('org.junit:junit-bom:5.8.1'))
+    testImplementation(platform('org.junit:junit-bom:5.12.2'))
     testImplementation('org.junit.jupiter:junit-jupiter')
-    testImplementation('org.powermock:powermock-core:2.0.9')
+    testRuntimeOnly('org.junit.platform:junit-platform-launcher')
 
     compileOnly 'org.jetbrains:annotations:24.0.1'
 }
@@ -125,8 +119,4 @@ publishing {
             }
         }
     }
-}
-
-changelog {
-    from INITIAL_CHANGELOG_TAG
 }
