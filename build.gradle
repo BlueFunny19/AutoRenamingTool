@@ -1,20 +1,13 @@
 plugins {
     id 'eclipse'
     id 'com.diffplug.spotless' version '8.1.0'
-    id 'signing'
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.licenser' version '0.7.5'
     id 'com.gradleup.shadow' version '8.3.4'
-    id 'net.neoforged.gradleutils' version '5.0.4'
 }
 
 group 'org.sinytra'
-
-gradleutils {
-    setupCentralPublishing()
-    setupSigning(signAllPublications: true)
-}
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(8)
 compileJava.options.encoding = 'UTF-8'
@@ -114,20 +107,6 @@ publishing {
             pom {
                 name = TITLE
                 description = 'A tool that renames java bytecode elements.'
-            }
-        }
-    }
-    repositories {
-        def env = System.getenv()
-        if (env["MAVEN_URL"] != null) {
-            repositories.maven {
-                url = env["MAVEN_URL"]
-                if (env["MAVEN_USERNAME"] != null) {
-                    credentials {
-                        username = env["MAVEN_USERNAME"]
-                        password = env["MAVEN_PASSWORD"]
-                    }
-                }
             }
         }
     }
