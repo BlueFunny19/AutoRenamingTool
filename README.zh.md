@@ -9,7 +9,7 @@ AutoRenamingTool（ART）用于对 Java 归档中的类、方法和字段进行�
 
 ## 构建
 
-使用 JDK 21 运行 Gradle。编译需要 Java 8 工具链，Gradle 可以自动下载。Windows 下将 `./gradlew` 换成 `gradlew.bat`。
+请完整克隆 Git 仓库，浅克隆或源码 ZIP 可能缺少 Spotless 检查所需的历史提交。使用 JDK 21 运行 Gradle。编译需要 Java 8 工具链，Gradle 可以自动下载。Windows 下将 `./gradlew` 换成 `gradlew.bat`。
 
 ```sh
 ./gradlew clean build publishToMavenLocal

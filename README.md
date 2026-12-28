@@ -9,7 +9,7 @@ AutoRenamingTool (ART) remaps classes, methods and fields in Java archives. This
 
 ## Build
 
-Run Gradle with JDK 21. Compilation uses a Java 8 toolchain, which Gradle can download. On Windows, replace `./gradlew` with `gradlew.bat`.
+Use a full Git clone: Spotless compares against a historical commit that a shallow clone or source ZIP may lack. Run Gradle with JDK 21. Compilation uses a Java 8 toolchain, which Gradle can download. On Windows, replace `./gradlew` with `gradlew.bat`.
 
 ```sh
 ./gradlew clean build publishToMavenLocal
