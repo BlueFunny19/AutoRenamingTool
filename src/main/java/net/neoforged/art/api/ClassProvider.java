@@ -6,6 +6,7 @@
 package net.neoforged.art.api;
 
 import java.io.Closeable;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -51,11 +52,20 @@ public interface ClassProvider extends Closeable {
     static ClassProvider fromPaths(Path... paths) {
         Builder builder = builder().shouldCacheAll(true);
 
-        for (Path path : paths) {
-            builder.addLibrary(path);
+        try {
+            for (Path path : paths) {
+                builder.addLibrary(path);
+            }
+            return builder.build();
+        } catch (RuntimeException failure) {
+            // The builder owns any archives opened before a later library failed.
+            try {
+                builder.build().close();
+            } catch (IOException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw failure;
         }
-
-        return builder.build();
     }
 
     /**

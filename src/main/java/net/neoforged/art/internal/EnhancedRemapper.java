@@ -7,6 +7,8 @@ package net.neoforged.art.internal;
 
 import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
 import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
+import static org.objectweb.asm.Opcodes.ACC_PROTECTED;
+import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
 import static org.objectweb.asm.Opcodes.ACC_STATIC;
 
 import java.util.ArrayList;
@@ -41,6 +43,7 @@ public class EnhancedRemapper extends Remapper {
     private final IMappingFile map;
     private final Map<String, Optional<MClass>> resolved = new ConcurrentHashMap<>();
     private final Consumer<String> log;
+    private boolean preparing;
 
     public EnhancedRemapper(ClassProvider classProvider, IMappingFile map, Consumer<String> log) {
         this.classProvider = classProvider;
@@ -167,6 +170,24 @@ public class EnhancedRemapper extends Remapper {
         return findMethod(Type.getType(descriptor).getInternalName(), name, 0)
                 .map(MClass.MMethod::getMapped)
                 .orElse(name);
+    }
+
+    /**
+     * Resolve shared implementations before any worker writes bytecode. A subclass can be the
+     * only link between an implementation and a mapped interface. Call once per input set,
+     * before any concurrent lookups.
+     *
+     * @param classes
+     *            internal class names in the source namespace
+     */
+    public final void prepare(Stream<String> classes) {
+        resolved.clear();
+        preparing = true;
+        try {
+            classes.sequential().sorted().forEachOrdered(this::getClass);
+        } finally {
+            preparing = false;
+        }
     }
 
     private Optional<MClass> getClass(String cls) {
@@ -307,7 +328,7 @@ public class EnhancedRemapper extends Remapper {
                      * }
                      * ----------------------------------------------------
                      */
-                    if (parentCls.isInterface() && !mtd.isInterfaceInheritable())
+                    if (parentCls.isInterface() && !mtd.isVirtual())
                         continue;
 
                     Optional<MMethod> existingOpt = this.methods.get(mtd.getKey());
@@ -319,54 +340,25 @@ public class EnhancedRemapper extends Remapper {
                          */
                         this.methods.put(mtd.getKey(), mtdOpt);
                     } else {
-                        /*
-                         * If the method exists, lets check if there is a mapping entry in the parent.
-                         * If there is, and our current one doesn't have a map entry directly, then
-                         * propagate the mapping.
-                         *
-                         * This should allow weird interactions, such as a parent method satisfying a
-                         * interface's method. And that interface's method having a mapping.
-                         * ---------------------------------------------------
-                         * This SHOULD work, because we would get A.foo() without mapping
-                         * Then get B.foo() WITH mapping, and set the forced name to the mapping.
-                         *
-                         * class A {
-                         * void foo(){}
-                         * }
-                         * interface B {
-                         * void foo(){}
-                         * }
-                         * class C extends A implements B {}
-                         * MD: B/foo()V B/bar()V
-                         */
                         MMethod existing = existingOpt.get();
-                        if (!existing.hasMapping() && !existing.getName().equals(mtd.getMapped())) {
-                            if (!existing.getMapped().equals(mtd.getMapped()))
-                                log.accept("Conflicting propagated mapping for " + existing + " from " + mtd + ": "
-                                        + existing.getMapped() + " -> " + mtd.getMapped());
-                            existing.setMapped(mtd.getMapped());
+                        if (existing == mtd || !mtd.isVirtual() || !mtd.visibleFrom(this))
+                            continue;
+                        if (existing.owner() != this && !existing.visibleFrom(this)) {
+                            this.methods.put(mtd.getKey(), mtdOpt);
+                            continue;
                         }
-                        /*
-                         * Tho, there is one case I can think of that would be weird.
-                         * I need to test.
-                         * But something like this might break:
-                         * class A {
-                         * void foo(){}
-                         * }
-                         * interface B {
-                         * void foo(){}
-                         * }
-                         * class C extends A implements B {}
-                         * MD: A/foo()V A/bar()V
-                         *
-                         * I think this may break because we would most likely want to propagate
-                         * the mapping to the interface.
-                         */
-                        else if (!mtd.hasMapping() && !mtd.getName().equals(existing.getMapped())) {
-                            if (!mtd.getMapped().equals(existing.getMapped()))
-                                log.accept("Conflicting propagated mapping for " + mtd + " from " + existing + ": "
-                                        + mtd.getMapped() + " -> " + existing.getMapped());
-                            mtd.setMapped(existing.getMapped());
+                        if (!existing.isVirtual())
+                            continue;
+
+                        if (preparing) {
+                            existing.link(mtd);
+                        } else if (!existing.hasMapping() && existing.getMapped().equals(existing.getName())
+                                && !mtd.getMapped().equals(mtd.getName())) {
+                            // A late lookup can inherit a name but must never mutate a published ancestor.
+                            if (existing.owner() == this)
+                                existing.inherited = mtd;
+                            else
+                                this.methods.put(mtd.getKey(), mtdOpt);
                         }
                     }
                 }
@@ -459,7 +451,7 @@ public class EnhancedRemapper extends Remapper {
         public class MMethod implements IMethodInfo {
             private final IMethodInfo imtd;
             private final IMappingFile.IMethod mmtd;
-            private String mappedName;
+            private MMethod inherited;
             private final String[] params;
             private final String key;
 
@@ -496,15 +488,38 @@ public class EnhancedRemapper extends Remapper {
             }
 
             public String getMapped() {
-                return mappedName == null ? mmtd == null ? getName() : mmtd.getMapped() : mappedName;
+                MMethod root = root();
+                return root.mmtd == null ? root.getName() : root.mmtd.getMapped();
+            }
+
+            private MClass owner() {
+                return MClass.this;
+            }
+
+            private MMethod root() {
+                MMethod current = this;
+                while (current.inherited != null)
+                    current = current.inherited;
+                return current;
+            }
+
+            // Link the whole override group, including implementations seen before the mapped interface.
+            private void link(MMethod other) {
+                MMethod first = root();
+                MMethod second = other.root();
+                if (first == second)
+                    return;
+
+                if (!first.hasMapping())
+                    first.inherited = second;
+                else if (!second.hasMapping())
+                    second.inherited = first;
+                else if (!first.getMapped().equals(second.getMapped()))
+                    log.accept("Conflicting explicit mappings for " + first + " and " + second);
             }
 
             public String getKey() {
                 return this.key;
-            }
-
-            public void setMapped(String name) {
-                this.mappedName = name;
             }
 
             public boolean hasMapping() {
@@ -517,8 +532,20 @@ public class EnhancedRemapper extends Remapper {
                 return this.imtd.getAccess();
             }
 
-            public boolean isInterfaceInheritable() {
-                return (getAccess() & (ACC_PRIVATE | ACC_STATIC)) == 0;
+            private boolean isVirtual() {
+                return (getAccess() & (ACC_PRIVATE | ACC_STATIC)) == 0 && !getName().startsWith("<");
+            }
+
+            private boolean visibleFrom(MClass child) {
+                if ((getAccess() & (ACC_PUBLIC | ACC_PROTECTED)) != 0)
+                    return true;
+                if ((getAccess() & ACC_PRIVATE) != 0)
+                    return false;
+                // Package-private methods only participate in overrides in their source package.
+                String parentName = owner().getName();
+                String childName = child.getName();
+                int slash = parentName.lastIndexOf('/');
+                return slash == childName.lastIndexOf('/') && parentName.regionMatches(0, childName, 0, slash + 1);
             }
 
             public String mapParameter(int index, String name) {

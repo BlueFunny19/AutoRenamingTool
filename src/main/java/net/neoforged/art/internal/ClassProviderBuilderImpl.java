@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
+import java.util.zip.ZipError;
 
 import org.objectweb.asm.tree.ClassNode;
 
@@ -60,7 +61,8 @@ public class ClassProviderBuilderImpl implements ClassProvider.Builder {
                     this.sources.putIfAbsent(pathName.substring(0, pathName.length() - 6), fullPath);
                 });
             }
-        } catch (IOException e) {
+        } catch (IOException | ZipError e) {
+            // Java 8 ZipFS reports malformed archives as ZipError instead of ZipException.
             throw new RuntimeException("Could not add library: " + path.toAbsolutePath(), e);
         }
 

@@ -5,13 +5,6 @@
 
 package net.neoforged.art.internal;
 
-import net.neoforged.art.api.ClassProvider;
-import net.neoforged.art.api.Renamer;
-import net.neoforged.art.api.Transformer;
-import net.neoforged.art.api.Transformer.ClassEntry;
-import net.neoforged.art.api.Transformer.Entry;
-import org.objectweb.asm.Opcodes;
-
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +19,14 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import org.objectweb.asm.Opcodes;
+
+import net.neoforged.art.api.ClassProvider;
+import net.neoforged.art.api.Renamer;
+import net.neoforged.art.api.Transformer;
+import net.neoforged.art.api.Transformer.ClassEntry;
+import net.neoforged.art.api.Transformer.Entry;
+
 class RenamerImpl implements Renamer {
     static final int MAX_ASM_VERSION = Opcodes.ASM9;
     private static final String MANIFEST_NAME = "META-INF/MANIFEST.MF";
@@ -37,11 +38,11 @@ class RenamerImpl implements Renamer {
     private final Consumer<String> logger;
     private final Consumer<String> debug;
     private final List<String> ignoreJarPathPrefix;
-    private boolean setup = false;
     private ClassProvider libraryClasses;
 
-    RenamerImpl(List<Path> libraries, List<Transformer> transformers, SortedClassProvider sortedClassProvider, List<ClassProvider> classProviders,
-                int threads, Consumer<String> logger, Consumer<String> debug, List<String> ignoreJarPathPrefix) {
+    RenamerImpl(List<Path> libraries, List<Transformer> transformers, SortedClassProvider sortedClassProvider,
+            List<ClassProvider> classProviders,
+            int threads, Consumer<String> logger, Consumer<String> debug, List<String> ignoreJarPathPrefix) {
         this.libraries = libraries;
         this.transformers = transformers;
         this.sortedClassProvider = sortedClassProvider;
@@ -52,24 +53,8 @@ class RenamerImpl implements Renamer {
         this.ignoreJarPathPrefix = ignoreJarPathPrefix;
     }
 
-    private void setup() {
-        if (this.setup)
-            return;
-
-        this.setup = true;
-
-        ClassProvider.Builder libraryClassesBuilder = ClassProvider.builder().shouldCacheAll(true);
-        this.logger.accept("Adding Libraries to Inheritance");
-        this.libraries.forEach(libraryClassesBuilder::addLibrary);
-
-        this.libraryClasses = libraryClassesBuilder.build();
-    }
-
     @Override
     public void run(File input, File output) {
-        if (!this.setup)
-            this.setup();
-
         input = Objects.requireNonNull(input).getAbsoluteFile();
         output = Objects.requireNonNull(output).getAbsoluteFile();
 
@@ -82,7 +67,7 @@ class RenamerImpl implements Renamer {
         List<Entry> excludedEntries = new ArrayList<>();
         try (ZipFile in = new ZipFile(input)) {
             int amount = 0;
-            for (Enumeration<? extends ZipEntry> entries = in.entries(); entries.hasMoreElements(); ) {
+            for (Enumeration<? extends ZipEntry> entries = in.entries(); entries.hasMoreElements();) {
                 final ZipEntry e = entries.nextElement();
                 if (e.isDirectory())
                     continue;
@@ -121,7 +106,7 @@ class RenamerImpl implements Renamer {
 
         logger.accept("Writing " + newEntries.size() + " to output " + output.getAbsolutePath());
         try (OutputStream fos = new BufferedOutputStream(Files.newOutputStream(output.toPath()));
-             ZipOutputStream zos = new ZipOutputStream(fos)) {
+                ZipOutputStream zos = new ZipOutputStream(fos)) {
 
             int amount = 0;
             for (Entry e : newEntries) {
@@ -146,7 +131,8 @@ class RenamerImpl implements Renamer {
     public List<Entry> run(List<Entry> entries) {
         ExecutorService asyncService;
         if (threads <= 0)
-            throw new IllegalArgumentException("Really.. no threads to process things? What do you want me to use a genie?");
+            throw new IllegalArgumentException(
+                    "Really.. no threads to process things? What do you want me to use a genie?");
         else if (threads == 1)
             asyncService = Executors.newSingleThreadExecutor();
         else
@@ -166,8 +152,10 @@ class RenamerImpl implements Renamer {
 
     @Override
     public CompletableFuture<List<Entry>> run(List<Entry> oldEntries, ExecutorService executorService) {
-        if (!this.setup)
-            this.setup();
+        if (this.libraryClasses == null) {
+            this.logger.accept("Adding Libraries to Inheritance");
+            this.libraryClasses = ClassProvider.fromPaths(this.libraries.toArray(new Path[0]));
+        }
 
         this.sortedClassProvider.clearCache();
         ArrayList<ClassProvider> classProviders = new ArrayList<>(this.classProviders);
@@ -187,10 +175,16 @@ class RenamerImpl implements Renamer {
         ClassProvider.Builder inputClassesBuilder = ClassProvider.builder();
 
         return async
-                .submitConsumeAll(ourClasses, ClassEntry::getClassName, c ->
-                        inputClassesBuilder.addClass(c.getName().substring(0, c.getName().length() - 6), c.getData())
-                )
-                .thenRun(() -> classProviders.add(0, inputClassesBuilder.build()))
+                .submitConsumeAll(ourClasses, ClassEntry::getClassName,
+                        c -> inputClassesBuilder.addClass(c.getName().substring(0, c.getName().length() - 6),
+                                c.getData()))
+                .thenRun(() -> {
+                    classProviders.add(0, inputClassesBuilder.build());
+                    for (Transformer transformer : transformers) {
+                        if (transformer instanceof RenamingTransformer)
+                            ((RenamingTransformer) transformer).prepare(ourClasses);
+                    }
+                })
                 .thenCompose(ignored -> {
                     // Process everything
                     logger.accept("Processing " + oldEntries.size() + " entries");
