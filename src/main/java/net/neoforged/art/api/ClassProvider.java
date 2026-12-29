@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.api;
@@ -193,13 +194,33 @@ public interface ClassProvider extends Closeable {
         Collection<? extends IFieldInfo> getFields();
 
         /**
-         * Queries a field based on its field name.
+         * Queries a declared field by name. If several fields share the name, the built-in providers
+         * return the one with the lexicographically smallest descriptor. Use {@link #getField(String, String)}
+         * to look up a specific field signature.
          *
          * @param name
          *            the field name
-         * @return the field, or an empty optional if it doesn't exist
+         * @return a matching field, or an empty optional if none exists
          */
-        Optional<? extends IFieldInfo> getField(String name); // TODO: Desc?
+        Optional<? extends IFieldInfo> getField(String name);
+
+        /**
+         * Queries a declared field by its name and descriptor, without searching inherited fields.
+         *
+         * @param name
+         *            the field name
+         * @param desc
+         *            the field descriptor
+         * @return the field, or an empty optional if the exact signature does not exist
+         */
+        default Optional<? extends IFieldInfo> getField(String name, String desc) {
+            for (IFieldInfo field : getFields()) {
+                if (field.getName().equals(name) && field.getDescriptor().equals(desc)) {
+                    return Optional.of(field);
+                }
+            }
+            return Optional.empty();
+        }
 
         /**
          * Returns all the methods declared in this class.

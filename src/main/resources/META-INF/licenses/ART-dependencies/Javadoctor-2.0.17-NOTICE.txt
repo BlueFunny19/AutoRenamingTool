@@ -1,0 +1,7 @@
+Javadoctor 2.0.17 (gson-io and spec)
+SPDX-License-Identifier: LGPL-2.1-only
+
+Upstream: https://github.com/NeoForged/Javadoctor
+Source:
+https://maven.neoforged.net/releases/net/neoforged/javadoctor/gson-io/2.0.17/gson-io-2.0.17-sources.jar
+https://maven.neoforged.net/releases/net/neoforged/javadoctor/spec/2.0.17/spec-2.0.17-sources.jar

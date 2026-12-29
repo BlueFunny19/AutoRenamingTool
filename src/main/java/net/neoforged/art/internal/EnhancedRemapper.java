@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.internal;
@@ -14,6 +15,7 @@ import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -41,14 +43,22 @@ import net.neoforged.srgutils.IMappingFile;
 public class EnhancedRemapper extends Remapper {
     private final ClassProvider classProvider;
     private final IMappingFile map;
+    @Nullable
+    private final Map<String, Map<String, String>> fileFields;
     private final Map<String, Optional<MClass>> resolved = new ConcurrentHashMap<>();
     private final Consumer<String> log;
     private boolean preparing;
 
     public EnhancedRemapper(ClassProvider classProvider, IMappingFile map, Consumer<String> log) {
+        this(classProvider, map, log, null);
+    }
+
+    EnhancedRemapper(ClassProvider classProvider, IMappingFile map, Consumer<String> log,
+            @Nullable Map<String, Map<String, String>> fileFields) {
         this.classProvider = classProvider;
         this.map = map;
         this.log = log;
+        this.fileFields = fileFields;
     }
 
     /**
@@ -107,9 +117,7 @@ public class EnhancedRemapper extends Remapper {
 
     @Override
     public String mapFieldName(final String owner, final String name, final String descriptor) {
-        return getClass(owner)
-                .flatMap(c -> c.getField(name, descriptor))
-                .map(MClass.MField::getMapped)
+        return getClass(owner).map(c -> c.resolveField(name, descriptor == null ? null : fieldKey(name, descriptor)))
                 .orElse(name);
     }
 
@@ -221,24 +229,46 @@ public class EnhancedRemapper extends Remapper {
         IMappingFile.IClass mcls = this.map.getClass(cls);
         if (!icls.isPresent() && mcls == null)
             return Optional.empty();
-        return Optional.of(new MClass(icls.orElse(null), mcls));
+        Map<String, String> fields = this.fileFields == null || mcls == null
+                ? null
+                : this.fileFields.getOrDefault(cls, Collections.emptyMap());
+        return Optional.of(new MClass(icls.orElse(null), mcls, fields));
     }
 
     private static <T> Stream<T> stream(Optional<T> optional) {
         return optional.isPresent() ? Stream.of(optional.get()) : Stream.empty();
     }
 
+    static String fieldKey(String name, @Nullable String desc) {
+        // '.' cannot occur in an unqualified field name.
+        return desc == null ? name : name + '.' + desc;
+    }
+
+    @Nullable
+    private static String declaredField(Map<String, String> fields, String name, @Nullable String key) {
+        if (key == null) {
+            return fields.get(name);
+        }
+        String mapped = fields.get(key);
+        if (mapped != null) {
+            return mapped;
+        }
+        // A null exact entry excludes this signature from a reversed fallback.
+        String fallback = fields.get(name);
+        return fallback != null && !fields.containsKey(key) ? fallback : null;
+    }
+
     private class MClass {
         private final IClassInfo icls;
         private final IMappingFile.IClass mcls;
         private final String mappedName;
+        private final Map<String, String> fields;
         private final List<MClass> parents;
-        private final Map<String, Optional<MField>> fields = new ConcurrentHashMap<>();
-        private final Collection<Optional<MField>> fieldsView = Collections.unmodifiableCollection(fields.values());
+        private final boolean hasSuperclass;
         private final Map<String, Optional<MMethod>> methods = new ConcurrentHashMap<>();
         private final Collection<Optional<MMethod>> methodsView = Collections.unmodifiableCollection(methods.values());
 
-        MClass(IClassInfo icls, IMappingFile.IClass mcls) {
+        MClass(IClassInfo icls, IMappingFile.IClass mcls, @Nullable Map<String, String> fileFields) {
             if (icls == null && mcls == null)
                 throw new IllegalArgumentException("Can't pass in both nulls..");
 
@@ -248,56 +278,51 @@ public class EnhancedRemapper extends Remapper {
                     ? EnhancedRemapper.this.getMap().remapClass(icls.getName())
                     : mcls.getMapped();
 
-            if (icls != null) {
-                List<MClass> parents = new ArrayList<>();
-                EnhancedRemapper.this.getClass(icls.getSuper()).ifPresent(parents::add);
-                icls.getInterfaces().stream().map(EnhancedRemapper.this::getClass)
-                        .forEach(o -> o.ifPresent(parents::add));
-                this.parents = Collections.unmodifiableList(parents);
-
-                icls.getFields().stream().map(f -> new MField(f, mcls == null ? null : mcls.getField(f.getName())))
-                        .forEach(f -> fields.put(f.getKey(), Optional.of(f)));
-
-                icls.getMethods().stream()
-                        .map(m -> new MMethod(m, mcls == null ? null : mcls.getMethod(m.getName(), m.getDescriptor())))
-                        .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
-            } else {
-                this.parents = Collections.emptyList();
-                mcls.getFields().stream().map(f -> new MField(null, f))
-                        .forEach(f -> fields.put(f.getKey(), Optional.of(f)));
-                mcls.getMethods().stream().map(m -> new MMethod(null, m))
-                        .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
-            }
-
-            for (MClass parentCls : parents) {
-                for (Optional<MField> fldOpt : parentCls.getFields()) {
-                    if (!fldOpt.isPresent())
-                        continue;
-
-                    MField fld = fldOpt.get();
-                    Optional<MField> existing = this.fields.get(fld.getKey());
-                    if (existing == null || !existing.isPresent()) {
-                        /*
-                         * There are some weird cases where a field will be referenced as if it were owned by the
-                         * current class,
-                         * but it needs a field from the parent. So lets follow the linking spec and pull
-                         * down fields from parents.
-                         *
-                         * https://docs.oracle.com/javase/specs/jvms/se16/html/jvms-5.html#jvms-5.4.3.2
-                         */
-                        this.fields.put(fld.getKey(), fldOpt);
-                    } else {
-                        /*
-                         * Is there any case where we would ever override an existing field?
-                         * We don't inherit renames like we do with methods.
-                         * This loop is just to populate the parent field lists so we can
-                         * have a cache. Trading memory for faster lookups.
-                         *
-                         * We could nuke this all, and move this code to the getter
-                         */
+            // IClass.getField(name) cannot distinguish two JVM fields with the same name.
+            // Index the full mapping set, but only expose declarations present in available bytecode.
+            Map<String, String> mappings = fileFields;
+            if (mappings == null) {
+                if (mcls == null || mcls.getFields().isEmpty()) {
+                    mappings = Collections.emptyMap();
+                } else {
+                    mappings = new HashMap<>();
+                    for (IMappingFile.IField field : mcls.getFields()) {
+                        mappings.put(fieldKey(field.getOriginal(), field.getDescriptor()), field.getMapped());
                     }
                 }
+            }
 
+            if (icls == null) {
+                // Without a class header, an owner-local mapping is the only evidence of a declaration.
+                fields = mappings;
+                parents = Collections.emptyList();
+                hasSuperclass = false;
+                mcls.getMethods().stream().map(m -> new MMethod(null, m))
+                        .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
+                return;
+            }
+
+            fields = new HashMap<>();
+            Optional<MClass> superclass = EnhancedRemapper.this.getClass(icls.getSuper());
+            hasSuperclass = superclass.isPresent();
+            parents = new ArrayList<>();
+            superclass.ifPresent(parents::add);
+            icls.getInterfaces().stream().map(EnhancedRemapper.this::getClass)
+                    .forEach(parent -> parent.ifPresent(parents::add));
+
+            // A known owner can only use its fallback for signatures it actually declares.
+            for (IFieldInfo field : icls.getFields()) {
+                String name = field.getName();
+                String key = fieldKey(name, field.getDescriptor());
+                String mapped = declaredField(mappings, name, key);
+                fields.put(key, mapped != null ? mapped : name);
+            }
+
+            icls.getMethods().stream()
+                    .map(m -> new MMethod(m, mcls == null ? null : mcls.getMethod(m.getName(), m.getDescriptor())))
+                    .forEach(m -> methods.put(m.getKey(), Optional.of(m)));
+
+            for (MClass parentCls : parents) {
                 for (Optional<MMethod> mtdOpt : parentCls.getMethods()) {
                     if (!mtdOpt.isPresent())
                         continue;
@@ -383,21 +408,20 @@ public class EnhancedRemapper extends Remapper {
             return (getAccess() & ACC_INTERFACE) != 0;
         }
 
-        public Collection<Optional<MField>> getFields() {
-            return this.fieldsView;
-        }
-
-        public Optional<MField> getField(String name, @Nullable String desc) {
-            if (desc == null) {
-                return this.fields.computeIfAbsent(name, k -> Optional.empty());
-            } else {
-                Optional<MField> ret = this.fields.get(name + desc);
-                if (ret == null) {
-                    ret = getField(name, null);
-                    this.fields.put(name + desc, ret);
-                }
-                return ret;
+        @Nullable
+        private String resolveField(String name, @Nullable String key) {
+            String mapped = declaredField(fields, name, key);
+            if (mapped != null) {
+                return mapped;
             }
+            // JVMS 5.4.3.2: search each direct superinterface recursively before the superclass.
+            for (int i = hasSuperclass ? 1 : 0; i < parents.size(); i++) {
+                mapped = parents.get(i).resolveField(name, key);
+                if (mapped != null) {
+                    return mapped;
+                }
+            }
+            return hasSuperclass && !isInterface() ? parents.get(0).resolveField(name, key) : null;
         }
 
         public Collection<Optional<MMethod>> getMethods() {
@@ -411,41 +435,6 @@ public class EnhancedRemapper extends Remapper {
         @Override
         public String toString() {
             return getName();
-        }
-
-        public class MField {
-            private final IFieldInfo ifld;
-            private final IMappingFile.IField mfld;
-            private final String mappedName;
-            private final String key;
-
-            MField(IFieldInfo ifld, IMappingFile.IField mfld) {
-                this.ifld = ifld;
-                this.mfld = mfld;
-                this.mappedName = mfld == null ? ifld.getName() : mfld.getMapped();
-                this.key = getDescriptor() == null ? getName() : getName() + getDescriptor();
-            }
-
-            public String getName() {
-                return this.ifld != null ? this.ifld.getName() : this.mfld.getOriginal();
-            }
-
-            public String getDescriptor() {
-                return this.ifld != null ? this.ifld.getDescriptor() : this.mfld.getDescriptor();
-            }
-
-            public String getMapped() {
-                return this.mappedName;
-            }
-
-            public String getKey() {
-                return this.key;
-            }
-
-            @Override
-            public String toString() {
-                return MClass.this.getName() + '/' + getName() + ' ' + getDescriptor();
-            }
         }
 
         public class MMethod implements IMethodInfo {

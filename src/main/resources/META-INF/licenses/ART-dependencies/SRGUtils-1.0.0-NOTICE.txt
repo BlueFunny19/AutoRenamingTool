@@ -1,0 +1,7 @@
+SRGUtils 1.0.0
+Copyright (c) Forge Development LLC and contributors
+Copyright (c) NeoForged and contributors
+SPDX-License-Identifier: LGPL-2.1-only
+
+Upstream: https://github.com/NeoForged/SRGUtils
+Source: https://maven.neoforged.net/releases/net/neoforged/srgutils/1.0.0/srgutils-1.0.0-sources.jar

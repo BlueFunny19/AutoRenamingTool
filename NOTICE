@@ -1,0 +1,20 @@
+This distribution includes AutoRenamingTool (ART).
+Copyright (c) Forge Development LLC and contributors
+Copyright (c) NeoForged and contributors
+
+ART is licensed under the GNU Lesser General Public License, version 2.1 only.
+The full license and warranty disclaimer are in META-INF/licenses/AutoRenamingTool-LGPL-2.1.txt.
+
+Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
+Source and build instructions: https://github.com/BlueFunny19/AutoRenamingTool/tree/neoforge/26.3
+
+The standalone -all.jar bundles the following dependencies. Their licenses
+and attributions are under META-INF/licenses/ART-dependencies/:
+
+- ASM (asm, asm-commons and asm-tree) 9.9.1: BSD-3-Clause
+- JOpt Simple 6.0-alpha-3: MIT
+- SRGUtils 1.0.0: LGPL-2.1-only
+- Javadoctor (gson-io and spec) 2.0.17: LGPL-2.1-only
+- Gson 2.10.1: Apache-2.0
+
+The standalone build relocates the bundled ASM, JOpt Simple and SRGUtils classes.

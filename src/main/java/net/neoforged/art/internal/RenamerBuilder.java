@@ -1,25 +1,26 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.internal;
 
-import net.neoforged.art.api.ClassProvider;
-import net.neoforged.art.api.Renamer;
-import net.neoforged.art.api.Renamer.Builder;
-import net.neoforged.art.api.Transformer;
-import net.neoforged.srgutils.IMappingFile;
+import static java.util.Objects.requireNonNull;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-import static java.util.Objects.requireNonNull;
+import net.neoforged.art.api.ClassProvider;
+import net.neoforged.art.api.Renamer;
+import net.neoforged.art.api.Renamer.Builder;
+import net.neoforged.art.api.Transformer;
 
 public class RenamerBuilder implements Builder {
     private final List<Path> libraries = new ArrayList<>();
@@ -54,7 +55,7 @@ public class RenamerBuilder implements Builder {
     @Override
     public Builder map(File value) {
         try {
-            add(Transformer.renamerFactory(IMappingFile.load(value), collectAbstractParams));
+            add(MappingFiles.renamerFactory(Collections.singletonList(value), false, collectAbstractParams));
         } catch (IOException e) {
             throw new RuntimeException("Could not map file: " + value.getAbsolutePath(), e);
         }
@@ -138,6 +139,7 @@ public class RenamerBuilder implements Builder {
         for (Transformer.Factory factory : transformerFactories) {
             transformers.add(requireNonNull(factory.create(ctx), "output of " + factory));
         }
-        return new RenamerImpl(libraries, transformers, sortedClassProvider, classProviders, threads, logger, debug, ignoreJarPathPrefix);
+        return new RenamerImpl(libraries, transformers, sortedClassProvider, classProviders, threads, logger, debug,
+                ignoreJarPathPrefix);
     }
 }

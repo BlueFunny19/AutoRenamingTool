@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art;
@@ -17,35 +18,58 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
 import joptsimple.OptionException;
 import joptsimple.OptionParser;
 import joptsimple.OptionSet;
 import joptsimple.OptionSpec;
+
 import net.neoforged.art.api.IdentifierFixerConfig;
 import net.neoforged.art.api.Renamer;
 import net.neoforged.art.api.SignatureStripperConfig;
 import net.neoforged.art.api.SourceFixerConfig;
 import net.neoforged.art.api.Transformer;
-import net.neoforged.srgutils.IMappingFile;
+import net.neoforged.art.internal.MappingFiles;
 
 public class Main {
     public static void main(String[] args) throws IOException {
         OptionParser parser = new OptionParser();
-        OptionSpec<File> inputO  = parser.accepts("input",  "Input jar file").withRequiredArg().ofType(File.class).required();
-        OptionSpec<File> outputO = parser.accepts("output", "Output jar file, if unspecifed, overwrites input").withRequiredArg().ofType(File.class);
-        OptionSpec<File> mapO    = parser.acceptsAll(Arrays.asList("map", "names"),    "Mapping file to apply").withRequiredArg().ofType(File.class);
-        OptionSpec<File> logO    = parser.accepts("log",    "File to log data to, optional, defaults to System.out").withRequiredArg().ofType(File.class);
-        OptionSpec<File> libO    = parser.acceptsAll(Arrays.asList("lib", "e"), "Additional library to use for inheritance").withRequiredArg().ofType(File.class);
-        OptionSpec<Void> fixAnnO = parser.accepts("ann-fix", "Fixes misaligned parameter annotations caused by Proguard");
+        OptionSpec<File> inputO = parser.accepts("input", "Input jar file").withRequiredArg().ofType(File.class)
+                .required();
+        OptionSpec<File> outputO = parser.accepts("output", "Output jar file, if unspecifed, overwrites input")
+                .withRequiredArg().ofType(File.class);
+        OptionSpec<File> mapO = parser.acceptsAll(Arrays.asList("map", "names"), "Mapping file to apply")
+                .withRequiredArg().ofType(File.class);
+        OptionSpec<File> logO = parser.accepts("log", "File to log data to, optional, defaults to System.out")
+                .withRequiredArg().ofType(File.class);
+        OptionSpec<File> libO = parser
+                .acceptsAll(Arrays.asList("lib", "e"), "Additional library to use for inheritance").withRequiredArg()
+                .ofType(File.class);
+        OptionSpec<Void> fixAnnO = parser.accepts("ann-fix",
+                "Fixes misaligned parameter annotations caused by Proguard");
         OptionSpec<Void> unfinalParams0 = parser.accepts("unfinal-params", "Remove final flag from parameters");
-        OptionSpec<Void> fixRecordsO = parser.accepts("record-fix", "Fixes record components and attributes stripped by Proguard.");
-        OptionSpec<IdentifierFixerConfig> fixIdsO = parser.accepts("ids-fix", "Fixes local variables that are not valid java identifiers.").withOptionalArg().withValuesConvertedBy(new EnumConverter<>(IdentifierFixerConfig.class)).defaultsTo(IdentifierFixerConfig.ALL);
-        OptionSpec<SourceFixerConfig> fixSrcO = parser.accepts("src-fix", "Fixes the 'SourceFile' attribute of classes.").withOptionalArg().withValuesConvertedBy(new EnumConverter<>(SourceFixerConfig.class)).defaultsTo(SourceFixerConfig.JAVA);
-        OptionSpec<SignatureStripperConfig> stripSigsO = parser.accepts("strip-sigs", "Strip invalid codesigning signatures from the Jar manifest").withOptionalArg().withValuesConvertedBy(new EnumConverter<>(SignatureStripperConfig.class)).defaultsTo(SignatureStripperConfig.ALL);
-        OptionSpec<Integer> threadsO = parser.accepts("threads", "Number of threads to use, defaults to processor count.").withRequiredArg().ofType(Integer.class).defaultsTo(Runtime.getRuntime().availableProcessors());
-        OptionSpec<File> ffLinesO = parser.accepts("ff-line-numbers", "Applies line number corrections from Fernflower.").withRequiredArg().ofType(File.class);
+        OptionSpec<Void> fixRecordsO = parser.accepts("record-fix",
+                "Fixes record components and attributes stripped by Proguard.");
+        OptionSpec<IdentifierFixerConfig> fixIdsO = parser
+                .accepts("ids-fix", "Fixes local variables that are not valid java identifiers.").withOptionalArg()
+                .withValuesConvertedBy(new EnumConverter<>(IdentifierFixerConfig.class))
+                .defaultsTo(IdentifierFixerConfig.ALL);
+        OptionSpec<SourceFixerConfig> fixSrcO = parser
+                .accepts("src-fix", "Fixes the 'SourceFile' attribute of classes.").withOptionalArg()
+                .withValuesConvertedBy(new EnumConverter<>(SourceFixerConfig.class)).defaultsTo(SourceFixerConfig.JAVA);
+        OptionSpec<SignatureStripperConfig> stripSigsO = parser
+                .accepts("strip-sigs", "Strip invalid codesigning signatures from the Jar manifest").withOptionalArg()
+                .withValuesConvertedBy(new EnumConverter<>(SignatureStripperConfig.class))
+                .defaultsTo(SignatureStripperConfig.ALL);
+        OptionSpec<Integer> threadsO = parser
+                .accepts("threads", "Number of threads to use, defaults to processor count.").withRequiredArg()
+                .ofType(Integer.class).defaultsTo(Runtime.getRuntime().availableProcessors());
+        OptionSpec<File> ffLinesO = parser
+                .accepts("ff-line-numbers", "Applies line number corrections from Fernflower.").withRequiredArg()
+                .ofType(File.class);
         OptionSpec<Void> reverseO = parser.accepts("reverse", "Reverse provided mapping file before applying");
-        OptionSpec<Void> disableAbstractParam = parser.accepts("disable-abstract-param", "Disables collection of names of parameters of abstract methods for FernFlower");
+        OptionSpec<Void> disableAbstractParam = parser.accepts("disable-abstract-param",
+                "Disables collection of names of parameters of abstract methods for FernFlower");
         OptionSet options;
         try {
             options = parser.parse(expandArgs(args));
@@ -102,16 +126,9 @@ public class Main {
         // This does mean that it's not strictly a 'renaming' tool but screw it I like the name.
         if (options.has(mapO)) {
             List<File> mapF = options.valuesOf(mapO);
-            log.accept("Names: " + mapF.stream().map(File::getAbsolutePath).collect(Collectors.joining(", ")) + "(reversed: " + options.has(reverseO) + ")");
-            IMappingFile mappings = IMappingFile.load(mapF.get(0));
-            for (int i = 1; i < mapF.size(); i++) {
-                mappings = mappings.merge(IMappingFile.load(mapF.get(i)));
-            }
-            if (options.has(reverseO)) {
-                mappings = mappings.reverse();
-            }
-
-            builder.add(Transformer.renamerFactory(mappings, !options.has(disableAbstractParam)));
+            log.accept("Names: " + mapF.stream().map(File::getAbsolutePath).collect(Collectors.joining(", "))
+                    + "(reversed: " + options.has(reverseO) + ")");
+            builder.add(MappingFiles.renamerFactory(mapF, options.has(reverseO), !options.has(disableAbstractParam)));
         } else {
             log.accept("Names: null");
         }

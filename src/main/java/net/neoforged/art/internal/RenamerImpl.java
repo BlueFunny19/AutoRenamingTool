@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.internal;
@@ -164,33 +165,22 @@ class RenamerImpl implements Renamer {
 
         AsyncHelper async = new AsyncHelper(executorService);
 
-        List<ClassEntry> ourClasses = oldEntries.stream()
-                .filter(e -> e instanceof ClassEntry && !e.getName().startsWith("META-INF/"))
-                .map(ClassEntry.class::cast)
-                .collect(Collectors.toList());
+        // Each later mapping needs the declarations produced by the preceding transformers.
+        // Keep a single processing stage when there is at most one mapping.
+        CompletableFuture<List<Entry>> entries = CompletableFuture.completedFuture(oldEntries);
+        int start = 0;
+        boolean hasMapping = false;
+        for (int index = 0; index < transformers.size(); index++) {
+            if (transformers.get(index) instanceof RenamingTransformer) {
+                if (hasMapping) {
+                    entries = processStage(entries, async, classProviders, start, index);
+                    start = index;
+                }
+                hasMapping = true;
+            }
+        }
 
-        // Add the original classes to the inheritance map, TODO: Multi-Release somehow?
-        logger.accept("Adding input to inheritance map");
-
-        ClassProvider.Builder inputClassesBuilder = ClassProvider.builder();
-
-        return async
-                .submitConsumeAll(ourClasses, ClassEntry::getClassName,
-                        c -> inputClassesBuilder.addClass(c.getName().substring(0, c.getName().length() - 6),
-                                c.getData()))
-                .thenRun(() -> {
-                    classProviders.add(0, inputClassesBuilder.build());
-                    for (Transformer transformer : transformers) {
-                        if (transformer instanceof RenamingTransformer)
-                            ((RenamingTransformer) transformer).prepare(ourClasses);
-                    }
-                })
-                .thenCompose(ignored -> {
-                    // Process everything
-                    logger.accept("Processing " + oldEntries.size() + " entries");
-
-                    return async.submitInvokeAll(oldEntries, Entry::getName, this::processEntry);
-                })
+        return processStage(entries, async, classProviders, start, transformers.size())
                 .thenApply(newEntries -> {
                     logger.accept("Adding extras");
                     transformers.forEach(t -> newEntries.addAll(t.getExtras()));
@@ -201,6 +191,41 @@ class RenamerImpl implements Renamer {
 
                     return newEntries;
                 });
+    }
+
+    private CompletableFuture<List<Entry>> processStage(CompletableFuture<List<Entry>> input, AsyncHelper async,
+            List<ClassProvider> classProviders, int start, int end) {
+        return input.thenCompose(entries -> {
+            // As for the original input, only base classes contribute to the inheritance map.
+            List<ClassEntry> ourClasses = entries.stream()
+                    .filter(e -> e instanceof ClassEntry && !e.getName().startsWith("META-INF/"))
+                    .map(ClassEntry.class::cast)
+                    .collect(Collectors.toList());
+
+            logger.accept("Adding input to inheritance map");
+            ClassProvider.Builder inputClassesBuilder = ClassProvider.builder();
+            return async.submitConsumeAll(ourClasses, ClassEntry::getClassName,
+                    c -> inputClassesBuilder.addClass(c.getName().substring(0, c.getName().length() - 6), c.getData()))
+                    .thenCompose(ignored -> {
+                        ClassProvider inputClasses = inputClassesBuilder.build();
+                        if (start == 0) {
+                            classProviders.add(0, inputClasses);
+                        } else {
+                            classProviders.set(0, inputClasses);
+                            sortedClassProvider.clearCache();
+                        }
+
+                        for (int index = start; index < end; index++) {
+                            Transformer transformer = transformers.get(index);
+                            if (transformer instanceof RenamingTransformer) {
+                                ((RenamingTransformer) transformer).prepare(ourClasses);
+                            }
+                        }
+
+                        logger.accept("Processing " + entries.size() + " entries");
+                        return async.submitInvokeAll(entries, Entry::getName, entry -> processEntry(entry, start, end));
+                    });
+        });
     }
 
     private byte[] readAllBytes(InputStream in, long size) throws IOException {
@@ -233,12 +258,12 @@ class RenamerImpl implements Renamer {
         zos.closeEntry();
     }
 
-    private Entry processEntry(final Entry start) {
-        Entry entry = start;
-        for (Transformer transformer : RenamerImpl.this.transformers) {
-            entry = entry.process(transformer);
-            if (entry == null)
+    private Entry processEntry(Entry entry, int start, int end) {
+        for (int index = start; index < end; index++) {
+            entry = entry.process(transformers.get(index));
+            if (entry == null) {
                 return null;
+            }
         }
         return entry;
     }

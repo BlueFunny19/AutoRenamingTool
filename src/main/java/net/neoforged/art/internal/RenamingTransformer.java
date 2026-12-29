@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.internal;
@@ -18,6 +19,7 @@ import java.util.jar.Manifest;
 import java.util.stream.Collectors;
 
 import com.google.gson.JsonObject;
+import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.commons.ClassRemapper;
@@ -42,8 +44,13 @@ public class RenamingTransformer implements Transformer {
 
     public RenamingTransformer(ClassProvider classProvider, IMappingFile map, Consumer<String> log,
             boolean collectAbstractParams) {
+        this(classProvider, map, log, collectAbstractParams, null);
+    }
+
+    RenamingTransformer(ClassProvider classProvider, IMappingFile map, Consumer<String> log,
+            boolean collectAbstractParams, @Nullable Map<String, Map<String, String>> fileFields) {
         this.collectAbstractParams = collectAbstractParams;
-        this.remapper = new EnhancedRemapper(classProvider, map, log);
+        this.remapper = new EnhancedRemapper(classProvider, map, log, fileFields);
     }
 
     void prepare(Collection<ClassEntry> classes) {

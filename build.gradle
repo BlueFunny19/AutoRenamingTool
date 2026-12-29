@@ -1,3 +1,4 @@
+// Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
 plugins {
     id 'eclipse'
     id 'com.diffplug.spotless' version '8.1.0'
@@ -82,9 +83,28 @@ test {
 java.withSourcesJar()
 java.withJavadocJar()
 
+// Only the standalone archive redistributes these dependencies.
+def bundledLicenses = 'META-INF/licenses/ART-dependencies/**'
+sourceSets.main.resources.exclude bundledLicenses
+
+tasks.withType(Jar).configureEach {
+    from('LICENSE') {
+        into 'META-INF/licenses'
+        rename { 'AutoRenamingTool-LGPL-2.1.txt' }
+    }
+    from('NOTICE') {
+        into 'META-INF/licenses'
+        rename { 'AutoRenamingTool-NOTICE.txt' }
+    }
+}
+
 shadowJar {
     manifest.from(MANIFEST)
     minimize()
+
+    from('src/main/resources') {
+        include bundledLicenses
+    }
 
     def relocations = [
             'org.objectweb.asm',

@@ -1,6 +1,7 @@
 /*
  * Copyright (c) Forge Development LLC and contributors
  * SPDX-License-Identifier: LGPL-2.1-only
+ * Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
  */
 
 package net.neoforged.art.internal;
@@ -94,12 +95,14 @@ class ClassProviderImpl implements ClassProvider {
     }
 
     static class ClassInfo implements IClassInfo {
+        private static final Comparator<FieldInfo> FIELD_ORDER = Comparator.comparing(FieldInfo::getName)
+                .thenComparing(FieldInfo::getDescriptor);
+
         private final String name;
         private final Access access;
         private final String superName;
         private final List<String> interfaces;
-        private final Map<String, FieldInfo> fields;
-        private Collection<FieldInfo> fieldsView;
+        private final List<FieldInfo> fields;
         private final Map<String, MethodInfo> methods;
         private Collection<MethodInfo> methodsView;
 
@@ -126,11 +129,9 @@ class ClassProviderImpl implements ClassProvider {
             else
                 this.methods = null;
 
-            if (!node.fields.isEmpty())
-                this.fields = Collections.unmodifiableMap(node.fields.stream().map(FieldInfo::new)
-                        .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
-            else
-                this.fields = null;
+            this.fields = node.fields.isEmpty()
+                    ? Collections.emptyList()
+                    : orderFields(node.fields.stream().map(FieldInfo::new));
         }
 
         ClassInfo(Class<?> node) {
@@ -148,11 +149,15 @@ class ClassProviderImpl implements ClassProvider {
             this.methods = mtds.isEmpty() ? null : Collections.unmodifiableMap(mtds);
 
             Field[] flds = node.getDeclaredFields();
-            if (flds.length > 0) {
-                this.fields = Collections.unmodifiableMap(Arrays.asList(flds).stream().map(FieldInfo::new)
-                        .collect(Collectors.toMap(FieldInfo::getName, Function.identity())));
-            } else
-                this.fields = null;
+            this.fields = flds.length == 0
+                    ? Collections.emptyList()
+                    : orderFields(Arrays.stream(flds).map(FieldInfo::new));
+        }
+
+        private static List<FieldInfo> orderFields(Stream<FieldInfo> fields) {
+            List<FieldInfo> ordered = fields.collect(Collectors.toCollection(ArrayList::new));
+            ordered.sort(FIELD_ORDER);
+            return Collections.unmodifiableList(ordered);
         }
 
         private static String nameToBytecode(Class<?> cls) {
@@ -186,16 +191,43 @@ class ClassProviderImpl implements ClassProvider {
 
         @Override
         public Collection<? extends IFieldInfo> getFields() {
-            if (fieldsView == null)
-                fieldsView = fields == null
-                        ? Collections.emptyList()
-                        : Collections.unmodifiableCollection(fields.values());
-            return fieldsView;
+            return fields;
         }
 
         @Override
         public Optional<? extends IFieldInfo> getField(String name) {
-            return fields == null ? Optional.empty() : Optional.ofNullable(this.fields.get(name));
+            return findField(name, null);
+        }
+
+        @Override
+        public Optional<? extends IFieldInfo> getField(String name, String desc) {
+            return findField(name, desc);
+        }
+
+        private Optional<? extends IFieldInfo> findField(String name, @Nullable String desc) {
+            // Find the first matching signature, or the first descriptor when only a name is given.
+            int low = 0;
+            int high = fields.size();
+            while (low < high) {
+                int mid = (low + high) >>> 1;
+                FieldInfo field = fields.get(mid);
+                int comparison = field.getName().compareTo(name);
+                if (comparison == 0 && desc != null) {
+                    comparison = field.getDescriptor().compareTo(desc);
+                }
+                if (comparison < 0) {
+                    low = mid + 1;
+                } else {
+                    high = mid;
+                }
+            }
+            if (low < fields.size()) {
+                FieldInfo field = fields.get(low);
+                if (field.getName().equals(name) && (desc == null || field.getDescriptor().equals(desc))) {
+                    return Optional.of(field);
+                }
+            }
+            return Optional.empty();
         }
 
         @Override
