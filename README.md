@@ -6,7 +6,7 @@ English | [中文](README.zh.md)
 > [!WARNING]
 > OpenAI Codex wrote almost all code added or changed in this fork. The maintainer provides ideas, designs requirements and manages the AI-assisted engineering process, but cannot review all of the code. If you are uncomfortable with this, do not use this fork.
 
-AutoRenamingTool (ART) remaps classes, methods and fields in Java archives, including JVM fields that share a name but have different descriptors. This branch is used by [Connector for NeoForge 26.3](https://github.com/BlueFunny19/Connector/tree/neoforge/26.3). **It is not a Minecraft mod.**
+AutoRenamingTool (ART) remaps classes, methods and fields in Java archives, including JVM fields that share a name but have different descriptors. This branch is used by [Connector for NeoForge 26.3](https://github.com/XiaoNetwork-Astral/Connector/tree/neoforge/26.3). **It is not a Minecraft mod.**
 
 ## Build
 

@@ -6,7 +6,7 @@ ART is licensed under the GNU Lesser General Public License, version 2.1 only.
 The full license and warranty disclaimer are in META-INF/licenses/AutoRenamingTool-LGPL-2.1.txt.
 
 Modified for NeoForge 26.3 by BlueFunny and OpenAI Codex on 2026-12-29.
-Source and build instructions: https://github.com/BlueFunny19/AutoRenamingTool/tree/neoforge/26.3
+Source and build instructions: https://github.com/XiaoNetwork-Astral/AutoRenamingTool/tree/neoforge/26.3
 
 The standalone -all.jar bundles the following dependencies. Their licenses
 and attributions are under META-INF/licenses/ART-dependencies/:

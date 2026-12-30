@@ -6,7 +6,7 @@
 > [!WARNING]
 > 本 Fork 新增和修改的代码几乎全部由 OpenAI Codex 编写。维护者只提供思路、设计需求并以工程化方式使用 AI，无法完整审查所有代码。介意者请勿使用。
 
-AutoRenamingTool（ART）用于对 Java 归档中的类、方法和字段进行名称映射，支持 JVM 中名称相同而描述符不同的字段。本分支供 [NeoForge 26.3 版 Connector](https://github.com/BlueFunny19/Connector/tree/neoforge/26.3) 使用。**它不是 Minecraft 模组。**
+AutoRenamingTool（ART）用于对 Java 归档中的类、方法和字段进行名称映射，支持 JVM 中名称相同而描述符不同的字段。本分支供 [NeoForge 26.3 版 Connector](https://github.com/XiaoNetwork-Astral/Connector/tree/neoforge/26.3) 使用。**它不是 Minecraft 模组。**
 
 ## 构建
 
